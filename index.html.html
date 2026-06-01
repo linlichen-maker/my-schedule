@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>我的日程</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap');
+
+  :root {
+    --bg:       #EEF5FC;
+    --surface:  #FFFFFF;
+    --surface2: #F4F9FF;
+    --nav:      #C8DFF5;
+    --nav-text: #1B4F8A;
+    --blue-light: #D6EAFB;
+    --blue-mid:   #7DB8E8;
+    --blue-main:  #3A87C8;
+    --blue-dark:  #1B5FA0;
+    --blue-xd:    #0D3E6E;
+    --text:     #1A2A3A;
+    --text-sub: #5A7A99;
+    --border:   rgba(58,135,200,0.15);
+    --border-em:rgba(58,135,200,0.35);
+    --done-bg:  #EBF5FF;
+    --habit-goal: 4;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    min-height: 100vh;
+    font-size: 15px;
+  }
+
+  /* ── HEADER ── */
+  .header {
+    background: var(--nav);
+    padding: 14px 16px 0;
+    position: sticky; top: 0; z-index: 100;
+    border-bottom: 1px solid var(--border-em);
+  }
+  .header-top {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .app-name { font-size: 17px; font-weight: 700; color: var(--nav-text); letter-spacing: 1px; }
+  .week-nav { display: flex; align-items: center; gap: 6px; }
+  .week-nav-label { font-size: 13px; color: var(--nav-text); min-width: 56px; text-align: center; font-weight: 500; }
+  .nav-btn {
+    width: 28px; height: 28px; background: rgba(58,135,200,0.15);
+    border: 1px solid var(--border-em); color: var(--nav-text);
+    border-radius: 6px; cursor: pointer; font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .nav-btn:active { background: rgba(58,135,200,0.3); }
+  .tabs { display: flex; }
+  .tab {
+    flex: 1; padding: 8px 4px; background: none; border: none;
+    color: rgba(27,79,138,0.5); font-family: inherit; font-size: 13px; font-weight: 500;
+    cursor: pointer; border-bottom: 2px solid transparent; transition: color 0.15s; letter-spacing: 0.5px;
+  }
+  .tab.active { color: var(--blue-dark); border-bottom-color: var(--blue-main); }
+
+  /* ── VIEWS ── */
+  .view { display: none; padding: 14px 14px 80px; }
+  .view.active { display: block; }
+
+  .sec-title {
+    font-size: 11px; font-weight: 700; color: var(--text-sub);
+    letter-spacing: 2px; margin: 16px 0 8px;
+  }
+
+  /* ── TASK INPUT ── */
+  .add-row { display: flex; gap: 8px; margin-bottom: 10px; }
+  .task-inp {
+    flex: 1; padding: 10px 12px; border: 1px solid var(--border-em);
+    border-radius: 8px; font-family: inherit; font-size: 14px;
+    color: var(--text); background: var(--surface); outline: none;
+  }
+  .task-inp:focus { border-color: var(--blue-main); }
+  .add-btn {
+    width: 40px; height: 40px; background: var(--blue-main); color: white;
+    border: none; border-radius: 8px; font-size: 22px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .add-btn:active { background: var(--blue-dark); }
+
+  /* ── TASK LIST ── */
+  .task-list { list-style: none; display: flex; flex-direction: column; gap: 7px; }
+  .task-item {
+    display: flex; align-items: flex-start; gap: 10px;
+    background: var(--surface); border-radius: 8px; padding: 11px 12px;
+    border: 1px solid var(--border); animation: fadeUp 0.18s ease;
+  }
+  .task-item.done-item { background: var(--done-bg); border-color: transparent; }
+  @keyframes fadeUp { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:translateY(0)} }
+  .check-btn {
+    width: 22px; height: 22px; border: 2px solid var(--blue-mid);
+    border-radius: 50%; cursor: pointer; flex-shrink: 0; margin-top: 1px;
+    background: white; display: flex; align-items: center; justify-content: center;
+    font-size: 12px; color: transparent; transition: all 0.15s;
+  }
+  .check-btn.done { background: var(--blue-main); border-color: var(--blue-main); color: white; }
+  .task-label { flex: 1; font-size: 14px; line-height: 1.6; color: var(--text); word-break: break-all; }
+  .task-label.done { color: var(--text-sub); text-decoration: line-through; }
+  .del-btn { font-size: 15px; color: var(--border-em); cursor: pointer; padding: 0 2px; align-self: center; }
+  .del-btn:active { color: #E24B4A; }
+  .empty-msg { text-align: center; padding: 24px 0; color: var(--text-sub); font-size: 13px; }
+
+  /* ── TODAY TOP BAR ── */
+  .today-bar {
+    background: var(--surface); border-radius: 10px; padding: 14px 16px;
+    border: 1px solid var(--border-em); display: flex; align-items: center; gap: 14px;
+  }
+  .today-day-num { font-size: 42px; font-weight: 700; color: var(--blue-main); line-height: 1; min-width: 52px; }
+  .today-info { flex: 1; }
+  .today-week { font-size: 15px; font-weight: 700; }
+  .today-month { font-size: 12px; color: var(--text-sub); margin-top: 3px; }
+  .progress-label { font-size: 11px; color: var(--text-sub); margin-top: 6px; }
+  .progress-bar-bg { height: 5px; background: var(--blue-light); border-radius: 4px; overflow: hidden; margin-top: 3px; }
+  .progress-bar-fill { height: 100%; background: var(--blue-main); border-radius: 4px; transition: width 0.3s; }
+
+  /* ── HABIT SECTION ── */
+  .habit-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .habit-week-prog {
+    font-size: 12px; color: var(--blue-main); font-weight: 500;
+  }
+  .habit-grid {
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .habit-item {
+    background: var(--surface); border-radius: 8px;
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .habit-row {
+    display: flex; align-items: center; gap: 0; padding: 10px 12px;
+  }
+  .habit-icon {
+    font-size: 16px; min-width: 26px;
+  }
+  .habit-name {
+    flex: 1; font-size: 14px; font-weight: 500; color: var(--text);
+  }
+  .habit-dots {
+    display: flex; gap: 4px; align-items: center;
+  }
+  .hdot {
+    width: 20px; height: 20px; border-radius: 50%;
+    border: 2px solid var(--blue-light);
+    cursor: pointer; transition: all 0.15s;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; color: transparent; background: white;
+    flex-shrink: 0;
+  }
+  .hdot.checked { background: var(--blue-main); border-color: var(--blue-main); color: white; }
+  .hdot.goal-reached { background: var(--blue-dark); border-color: var(--blue-dark); color: white; }
+  .habit-progress-bar {
+    height: 3px; background: var(--blue-light); margin: 0 12px 8px;
+    border-radius: 4px; overflow: hidden;
+  }
+  .habit-progress-fill { height: 100%; background: var(--blue-main); border-radius: 4px; transition: width 0.3s; }
+  .goal-badge {
+    font-size: 10px; padding: 2px 7px; border-radius: 20px; font-weight: 500;
+    margin-left: 6px; flex-shrink: 0;
+  }
+  .goal-ok { background: var(--done-bg); color: var(--blue-dark); }
+  .goal-no { background: var(--surface2); color: var(--text-sub); }
+
+  /* 本周顶部stats */
+  .week-summary { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
+  .stat-card { background: var(--surface); border-radius: 10px; padding: 13px 14px; border: 1px solid var(--border); }
+  .stat-label { font-size: 11px; color: var(--text-sub); letter-spacing: 1px; }
+  .stat-num { font-size: 26px; font-weight: 700; color: var(--blue-main); margin-top: 2px; }
+  .stat-sub { font-size: 11px; color: var(--text-sub); margin-top: 2px; }
+
+  /* 本周天卡 */
+  .week-day-cards { display: flex; flex-direction: column; gap: 8px; }
+  .wday-card { background: var(--surface); border-radius: 10px; border: 1px solid var(--border); overflow: hidden; }
+  .wday-card.is-today { border-color: var(--blue-main); }
+  .wday-header { display: flex; align-items: center; justify-content: space-between; padding: 11px 14px; cursor: pointer; }
+  .wday-left { display: flex; align-items: center; gap: 10px; }
+  .wday-badge {
+    width: 36px; height: 36px; border-radius: 8px;
+    background: var(--surface2); color: var(--blue-main);
+    font-size: 13px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+    flex-direction: column; line-height: 1.1;
+  }
+  .wday-badge.today-badge { background: var(--blue-main); color: white; }
+  .wday-badge .d-num { font-size: 15px; font-weight: 700; }
+  .wday-badge .d-cn { font-size: 9px; font-weight: 400; }
+  .wday-title { font-size: 14px; font-weight: 500; }
+  .wday-meta { font-size: 11px; color: var(--text-sub); margin-top: 2px; }
+  .wday-right { display: flex; align-items: center; gap: 8px; }
+  .mini-pill {
+    font-size: 10px; padding: 2px 7px; border-radius: 20px; font-weight: 500;
+  }
+  .pill-done { background: var(--done-bg); color: var(--blue-dark); }
+  .pill-todo { background: var(--surface2); color: var(--text-sub); }
+  .expand-icon { color: var(--text-sub); font-size: 11px; transition: transform 0.18s; }
+  .wday-card.open .expand-icon { transform: rotate(180deg); }
+  .wday-body { display: none; padding: 10px 14px 14px; border-top: 1px solid var(--border); }
+  .wday-card.open .wday-body { display: block; }
+  .wday-task-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--surface2); }
+  .wday-task-row:last-of-type { border-bottom: none; }
+  .mini-circle { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .mini-circle.done { background: var(--blue-main); }
+  .mini-circle.todo { border: 2px solid var(--blue-mid); }
+  .mini-txt { font-size: 13px; color: var(--text); }
+  .mini-txt.done { color: var(--text-sub); text-decoration: line-through; }
+  .wday-bar { height: 4px; background: var(--blue-light); border-radius: 4px; overflow: hidden; margin: 8px 0 4px; }
+  .wday-bar-fill { height: 100%; background: var(--blue-main); border-radius: 4px; }
+  .wday-bar-lbl { font-size: 11px; color: var(--text-sub); }
+  .no-task-msg { font-size: 12px; color: var(--text-sub); padding: 4px 0; }
+
+  /* 本周习惯汇总 */
+  .week-habit-table { background: var(--surface); border-radius: 10px; border: 1px solid var(--border); overflow: hidden; }
+  .wht-header {
+    display: grid; grid-template-columns: 1fr repeat(7, 24px);
+    gap: 2px; padding: 8px 12px;
+    background: var(--surface2); border-bottom: 1px solid var(--border);
+    font-size: 10px; color: var(--text-sub); font-weight: 700; letter-spacing: 1px;
+  }
+  .wht-row {
+    display: grid; grid-template-columns: 1fr repeat(7, 24px);
+    gap: 2px; padding: 7px 12px; border-bottom: 1px solid var(--border);
+    align-items: center;
+  }
+  .wht-row:last-child { border-bottom: none; }
+  .wht-name { font-size: 12px; font-weight: 500; }
+  .wht-cell {
+    width: 18px; height: 18px; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 9px;
+  }
+  .wht-cell.done { background: var(--blue-main); color: white; }
+  .wht-cell.todo { background: var(--surface2); color: var(--text-sub); border: 1px solid var(--border); }
+
+  /* 本月 */
+  .month-header { background: var(--surface); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; border: 1px solid var(--border); }
+  .month-title { font-size: 16px; font-weight: 700; margin-bottom: 10px; }
+  .month-stats-row { display: flex; gap: 20px; }
+  .month-stat { text-align: center; }
+  .month-stat-num { font-size: 22px; font-weight: 700; color: var(--blue-main); }
+  .month-stat-lbl { font-size: 11px; color: var(--text-sub); margin-top: 1px; }
+
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 14px; }
+  .cal-weekday { text-align: center; font-size: 10px; color: var(--text-sub); padding: 4px 0; font-weight: 500; }
+  .cal-cell {
+    aspect-ratio: 1; border-radius: 7px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 500; cursor: pointer; position: relative;
+    background: var(--surface); border: 1px solid transparent; transition: background 0.12s;
+  }
+  .cal-cell.empty { background: transparent; border: none; cursor: default; }
+  .cal-cell.has-done { background: var(--blue-light); color: var(--blue-dark); }
+  .cal-cell.all-done { background: var(--blue-main); color: white; }
+  .cal-cell.today-cell { border-color: var(--blue-main); font-weight: 700; }
+  .cal-cell.has-task::after {
+    content: ''; position: absolute; bottom: 3px; left: 50%; transform: translateX(-50%);
+    width: 4px; height: 4px; border-radius: 50%; background: var(--blue-main);
+  }
+  .cal-cell.all-done::after { background: white; }
+
+  .month-week-list { display: flex; flex-direction: column; gap: 8px; }
+  .month-week-item { background: var(--surface); border-radius: 10px; border: 1px solid var(--border); padding: 12px 14px; }
+  .mwi-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .mwi-label { font-size: 13px; font-weight: 700; }
+  .mwi-pills { display: flex; gap: 6px; }
+  .mwi-bar { height: 5px; background: var(--blue-light); border-radius: 4px; overflow: hidden; }
+  .mwi-bar-fill { height: 100%; background: var(--blue-main); border-radius: 4px; }
+  .mwi-preview { margin-top: 8px; font-size: 12px; color: var(--text-sub); line-height: 1.9; }
+
+  /* 导出 */
+  .export-card { background: var(--surface); border-radius: 10px; padding: 16px; margin-bottom: 12px; border: 1px solid var(--border); }
+  .export-card h3 { font-size: 15px; font-weight: 700; margin-bottom: 6px; }
+  .export-card p { font-size: 13px; color: var(--text-sub); line-height: 1.7; margin-bottom: 12px; }
+  .ex-btn { width: 100%; padding: 12px; border-radius: 8px; border: none; font-family: inherit; font-size: 14px; font-weight: 500; cursor: pointer; letter-spacing: 0.5px; transition: all 0.15s; }
+  .ex-btn:active { transform: scale(0.98); }
+  .ex-primary { background: var(--blue-main); color: white; }
+  .ex-secondary { background: var(--surface2); color: var(--blue-dark); margin-top: 8px; border: 1px solid var(--border-em); }
+  .history-item { padding: 11px 14px; background: var(--surface); border-radius: 8px; border: 1px solid var(--border); margin-bottom: 7px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
+  .history-item:active { background: var(--surface2); }
+  .hi-label { font-size: 14px; font-weight: 500; }
+  .hi-sub { font-size: 11px; color: var(--text-sub); margin-top: 2px; }
+  .hi-icon { color: var(--blue-main); font-size: 13px; }
+
+  /* TOAST */
+  .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(12px); background: var(--blue-dark); color: white; padding: 9px 20px; border-radius: 20px; font-size: 13px; opacity: 0; pointer-events: none; z-index: 999; transition: all 0.25s; white-space: nowrap; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-top">
+    <div class="app-name">我的日程</div>
+    <div class="week-nav">
+      <button class="nav-btn" onclick="changeWeek(-1)">‹</button>
+      <span class="week-nav-label" id="weekLabel">本周</span>
+      <button class="nav-btn" onclick="changeWeek(1)">›</button>
+    </div>
+  </div>
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('today')">今日</button>
+    <button class="tab" onclick="switchTab('week')">本周</button>
+    <button class="tab" onclick="switchTab('month')">本月</button>
+    <button class="tab" onclick="switchTab('export')">导出</button>
+  </div>
+</div>
+
+<!-- 今日 -->
+<div class="view active" id="view-today">
+  <div class="today-bar">
+    <div class="today-day-num" id="t-day">1</div>
+    <div class="today-info">
+      <div class="today-week" id="t-weekday">星期一</div>
+      <div class="today-month" id="t-month">2026年6月</div>
+      <div class="progress-label" id="t-prog-lbl">0 / 0 件完成</div>
+      <div class="progress-bar-bg"><div class="progress-bar-fill" id="t-prog-bar" style="width:0%"></div></div>
+    </div>
+  </div>
+
+  <div class="sec-title">今日任务</div>
+  <div class="add-row">
+    <input class="task-inp" id="taskInput" placeholder="添加今日任务…" onkeydown="if(event.key==='Enter')addTask()">
+    <button class="add-btn" onclick="addTask()">+</button>
+  </div>
+  <ul class="task-list" id="taskList"></ul>
+
+  <div style="margin-top:20px">
+    <div class="habit-header">
+      <div class="sec-title" style="margin:0">个人习惯打卡</div>
+      <div class="habit-week-prog" id="habitWeekProg"></div>
+    </div>
+    <div class="habit-grid" id="habitGrid"></div>
+  </div>
+</div>
+
+<!-- 本周 -->
+<div class="view" id="view-week">
+  <div class="week-summary" id="weekSummary"></div>
+  <div class="sec-title">七天任务</div>
+  <div class="week-day-cards" id="weekDaysGrid"></div>
+  <div class="sec-title" style="margin-top:20px">习惯完成情况</div>
+  <div class="week-habit-table" id="weekHabitTable"></div>
+</div>
+
+<!-- 本月 -->
+<div class="view" id="view-month">
+  <div class="month-header">
+    <div class="month-title" id="monthTitle">2026年6月</div>
+    <div class="month-stats-row" id="monthStatsRow"></div>
+  </div>
+  <div class="sec-title">日历视图</div>
+  <div class="cal-grid" id="calGrid"></div>
+  <div class="sec-title">按周汇总</div>
+  <div class="month-week-list" id="monthWeekList"></div>
+</div>
+
+<!-- 导出 -->
+<div class="view" id="view-export">
+  <div class="export-card">
+    <h3>导出本周记录</h3>
+    <p>包含每天任务完成情况 + 习惯打卡记录，导出为 Excel。</p>
+    <button class="ex-btn ex-primary" onclick="exportWeekExcel()">下载本周 Excel</button>
+  </div>
+  <div class="export-card">
+    <h3>导入备份恢复</h3>
+    <p>选择之前导出的 Excel 文件，自动还原任务和习惯打卡数据。已有的数据不会被覆盖，只补充缺失的部分。</p>
+    <button class="ex-btn ex-primary" onclick="document.getElementById('importFile').click()">选择 Excel 文件导入</button>
+    <input type="file" id="importFile" accept=".xlsx" style="display:none" onchange="importExcel(this)">
+    <div id="importResult" style="margin-top:10px;font-size:13px;color:var(--text-sub);display:none"></div>
+  </div>
+  <div class="sec-title">历史周记录</div>
+  <div id="historyList"></div>
+  <div class="export-card" style="margin-top:8px">
+    <h3>清除本周数据</h3>
+    <p>仅清除当前周的任务和习惯打卡，不影响其他周。</p>
+    <button class="ex-btn ex-secondary" onclick="clearCurrentWeek()">清除本周</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── 固定习惯列表 ──
+const HABITS = [
+  { id:'h1', icon:'🌅', name:'7:30前起床',  goal:4 },
+  { id:'h2', icon:'💧', name:'喝水量1L',    goal:5 },
+  { id:'h3', icon:'🏋️', name:'健身',         goal:3 },
+  { id:'h4', icon:'🌍', name:'多邻国1单元', goal:4 },
+  { id:'h5', icon:'📚', name:'阅读1页',      goal:4 },
+  { id:'h6', icon:'📔', name:'日记',          goal:3 },
+  { id:'h7', icon:'🌙', name:'00:00前休息', goal:5 },
+];
+const DAYS_CN  = ['周日','周一','周二','周三','周四','周五','周六'];
+const DAYS_FULL= ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];
+let weekOffset = 0, todayDs = '', currentTab = 'today';
+
+// ── storage ──
+function ld(k){ try{return JSON.parse(localStorage.getItem(k)||'null')}catch{return null} }
+function sv(k,v){ localStorage.setItem(k,JSON.stringify(v)) }
+function p2(n){ return String(n).padStart(2,'0') }
+function dateKey(d){ return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()) }
+function esc(s){ return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }
+function getDayData(ds){ return ld('d_'+ds)||{tasks:[],habits:[]} }
+function saveDayData(ds,d){ sv('d_'+ds,d) }
+function getWeekStart(off=0){
+  const n=new Date(); n.setHours(0,0,0,0);
+  const dw=n.getDay(); const m=new Date(n);
+  m.setDate(n.getDate()-(dw===0?6:dw-1)+off*7); return m;
+}
+function getWeekDates(off=0){
+  const s=getWeekStart(off);
+  return Array.from({length:7},(_,i)=>{ const d=new Date(s); d.setDate(s.getDate()+i); return d; });
+}
+
+// ── TODAY ──
+function initToday(){
+  const now=new Date(); todayDs=dateKey(now);
+  document.getElementById('t-day').textContent=now.getDate();
+  document.getElementById('t-weekday').textContent=DAYS_FULL[now.getDay()];
+  document.getElementById('t-month').textContent=now.getFullYear()+'年'+(now.getMonth()+1)+'月';
+  renderTasks(); renderHabits();
+}
+
+function renderTasks(){
+  const data=getDayData(todayDs);
+  const tasks=data.tasks||[];
+  const done=tasks.filter(t=>t.done).length, total=tasks.length;
+  document.getElementById('t-prog-lbl').textContent=total?done+' / '+total+' 件完成':'暂无任务';
+  document.getElementById('t-prog-bar').style.width=(total?Math.round(done/total*100):0)+'%';
+  const ul=document.getElementById('taskList');
+  ul.innerHTML='';
+  if(!total){ ul.innerHTML='<div class="empty-msg">今天还没有任务，点 + 添加</div>'; return; }
+  tasks.forEach(t=>{
+    const li=document.createElement('li');
+    li.className='task-item'+(t.done?' done-item':'');
+    li.innerHTML=`<button class="check-btn${t.done?' done':''}" onclick="toggleTask('${todayDs}','${t.id}')">${t.done?'✓':''}</button><span class="task-label${t.done?' done':''}">${esc(t.text)}</span><span class="del-btn" onclick="delTask('${todayDs}','${t.id}')">✕</span>`;
+    ul.appendChild(li);
+  });
+}
+
+function addTask(){
+  const inp=document.getElementById('taskInput');
+  const text=inp.value.trim(); if(!text)return;
+  const data=getDayData(todayDs);
+  data.tasks=data.tasks||[];
+  data.tasks.push({id:Date.now().toString(),text,done:false});
+  saveDayData(todayDs,data); renderTasks(); inp.value=''; inp.focus();
+}
+
+function toggleTask(ds,id){
+  const data=getDayData(ds);
+  const t=data.tasks.find(x=>x.id===id); if(t)t.done=!t.done;
+  saveDayData(ds,data);
+  if(ds===todayDs) renderTasks();
+  if(currentTab==='week') initWeek();
+  if(currentTab==='month') initMonth();
+}
+
+function delTask(ds,id){
+  const data=getDayData(ds);
+  data.tasks=data.tasks.filter(x=>x.id!==id);
+  saveDayData(ds,data);
+  if(ds===todayDs) renderTasks();
+  if(currentTab==='week') initWeek();
+}
+
+// ── HABITS ──
+// 习惯数据存在当天 dayData.habits = ['h1','h3',...]
+function getCheckedHabits(ds){
+  const data=getDayData(ds);
+  return data.habits||[];
+}
+function toggleHabit(ds,hid){
+  const data=getDayData(ds);
+  data.habits=data.habits||[];
+  const idx=data.habits.indexOf(hid);
+  if(idx>=0) data.habits.splice(idx,1); else data.habits.push(hid);
+  saveDayData(ds,data);
+  renderHabits();
+  if(currentTab==='week') initWeek();
+}
+
+function renderHabits(){
+  // count how many days this week each habit is checked
+  const weekDates=getWeekDates(weekOffset);
+  const todayInWeek=weekDates.map(d=>dateKey(d));
+
+  // for today view, only show today's check state + weekly progress
+  const grid=document.getElementById('habitGrid');
+  grid.innerHTML='';
+
+  // week totals
+  const weekTotals={};
+  HABITS.forEach(h=>{ weekTotals[h.id]=0; });
+  todayInWeek.forEach(ds=>{
+    const checked=getCheckedHabits(ds);
+    checked.forEach(hid=>{ if(weekTotals[hid]!==undefined) weekTotals[hid]++; });
+  });
+
+  // overall week habit progress label
+  const totalGoalReached=HABITS.filter(h=>weekTotals[h.id]>=h.goal).length;
+  document.getElementById('habitWeekProg').textContent=totalGoalReached+'/'+HABITS.length+' 项达标';
+
+  const todayChecked=getCheckedHabits(todayDs);
+
+  HABITS.forEach(h=>{
+    const checked=todayChecked.includes(h.id);
+    const weekCount=weekTotals[h.id];
+    const goalReached=weekCount>=h.goal;
+    const pct=Math.min(100,Math.round(weekCount/h.goal*100));
+
+    const item=document.createElement('div');
+    item.className='habit-item';
+    item.innerHTML=`
+      <div class="habit-row">
+        <span class="habit-icon">${h.icon}</span>
+        <span class="habit-name">${esc(h.name)}</span>
+        <span class="goal-badge ${goalReached?'goal-ok':'goal-no'}">${goalReached?'✓ 达标':weekCount+'/'+h.goal}</span>
+        <div style="width:10px"></div>
+        <div class="hdot${checked?' checked':''}" onclick="toggleHabit('${todayDs}','${h.id}')">${checked?'✓':''}</div>
+      </div>
+      <div class="habit-progress-bar"><div class="habit-progress-fill" style="width:${pct}%"></div></div>
+    `;
+    grid.appendChild(item);
+  });
+}
+
+// ── WEEK ──
+function initWeek(){
+  const dates=getWeekDates(weekOffset);
+  const today=dateKey(new Date());
+  let totalDone=0,totalTasks=0,daysActive=0;
+  dates.forEach(d=>{
+    const data=getDayData(dateKey(d));
+    const tasks=data.tasks||[];
+    totalTasks+=tasks.length; totalDone+=tasks.filter(t=>t.done).length;
+    if(tasks.length>0) daysActive++;
+  });
+  const pct=totalTasks?Math.round(totalDone/totalTasks*100):0;
+  document.getElementById('weekSummary').innerHTML=`
+    <div class="stat-card"><div class="stat-label">完成任务</div><div class="stat-num">${totalDone}</div><div class="stat-sub">共 ${totalTasks} 件</div></div>
+    <div class="stat-card"><div class="stat-label">完成率</div><div class="stat-num">${pct}%</div><div class="stat-sub">${daysActive} 天有记录</div></div>
+  `;
+
+  // 七天卡片
+  const grid=document.getElementById('weekDaysGrid');
+  grid.innerHTML='';
+  dates.forEach(d=>{
+    const ds=dateKey(d); const data=getDayData(ds);
+    const tasks=data.tasks||[];
+    const done=tasks.filter(t=>t.done).length, total=tasks.length;
+    const isToday=ds===today;
+    const pc=total?Math.round(done/total*100):0;
+    const card=document.createElement('div');
+    card.className='wday-card'+(isToday?' is-today':'');
+    card.id='wdc_'+ds;
+    const taskRows=tasks.length
+      ? tasks.map(t=>`<div class="wday-task-row"><div class="mini-circle ${t.done?'done':'todo'}"></div><span class="mini-txt${t.done?' done':''}">${esc(t.text)}</span></div>`).join('')
+      : '<div class="no-task-msg">没有任务</div>';
+    const addRow=`<div class="add-row" style="margin-top:10px"><input class="task-inp" style="font-size:13px;padding:8px 10px" placeholder="添加任务…" id="wadd_${ds}" onkeydown="if(event.key==='Enter')addWeekTask('${ds}')"><button class="add-btn" style="width:34px;height:34px;font-size:18px" onclick="addWeekTask('${ds}')">+</button></div>`;
+    card.innerHTML=`
+      <div class="wday-header" onclick="toggleWDay('${ds}')">
+        <div class="wday-left">
+          <div class="wday-badge${isToday?' today-badge':''}"><div class="d-num">${d.getDate()}</div><div class="d-cn">${DAYS_CN[d.getDay()]}</div></div>
+          <div><div class="wday-title">${d.getMonth()+1}月${d.getDate()}日${isToday?' · 今天':''}</div><div class="wday-meta">${total?done+'/'+total+' 件完成':'暂无任务'}</div></div>
+        </div>
+        <div class="wday-right">
+          ${done?`<span class="mini-pill pill-done">✓${done}</span>`:''}
+          ${total-done?`<span class="mini-pill pill-todo">○${total-done}</span>`:''}
+          <span class="expand-icon">▾</span>
+        </div>
+      </div>
+      <div class="wday-body">
+        ${taskRows}
+        ${total?`<div class="wday-bar"><div class="wday-bar-fill" style="width:${pc}%"></div></div><div class="wday-bar-lbl">${pc}% 完成</div>`:''}
+        ${addRow}
+      </div>
+    `;
+    if(isToday) card.classList.add('open');
+    grid.appendChild(card);
+  });
+
+  // 习惯表格
+  const tbl=document.getElementById('weekHabitTable');
+  const dayLabels=dates.map(d=>DAYS_CN[d.getDay()].slice(1));
+  tbl.innerHTML=`
+    <div class="wht-header">
+      <span>习惯</span>
+      ${dayLabels.map(l=>`<span style="text-align:center">${l}</span>`).join('')}
+    </div>
+    ${HABITS.map(h=>{
+      const cells=dates.map(d=>{
+        const checked=getCheckedHabits(dateKey(d)).includes(h.id);
+        return `<div class="wht-cell ${checked?'done':'todo'}">${checked?'✓':''}</div>`;
+      }).join('');
+      const weekCount=dates.filter(d=>getCheckedHabits(dateKey(d)).includes(h.id)).length;
+      const reached=weekCount>=h.goal;
+      return `<div class="wht-row"><span class="wht-name">${h.icon} ${esc(h.name)} <span style="font-size:10px;color:${reached?'var(--blue-main)':'var(--text-sub)'}">${weekCount}/${h.goal}</span></span>${cells}</div>`;
+    }).join('')}
+  `;
+}
+
+function toggleWDay(ds){
+  document.getElementById('wdc_'+ds).classList.toggle('open');
+}
+function addWeekTask(ds){
+  const inp=document.getElementById('wadd_'+ds);
+  if(!inp)return;
+  const text=inp.value.trim(); if(!text)return;
+  const data=getDayData(ds);
+  data.tasks=data.tasks||[];
+  data.tasks.push({id:Date.now().toString(),text,done:false});
+  saveDayData(ds,data); inp.value=''; initWeek();
+  if(ds===todayDs) renderTasks();
+}
+
+// ── MONTH ──
+function initMonth(){
+  const now=new Date(); const yr=now.getFullYear(), mo=now.getMonth();
+  document.getElementById('monthTitle').textContent=yr+'年'+(mo+1)+'月';
+  const first=new Date(yr,mo,1), last=new Date(yr,mo+1,0);
+  const today=dateKey(now);
+  let mTotal=0,mDone=0;
+  for(let d=new Date(first);d<=last;d.setDate(d.getDate()+1)){
+    const data=getDayData(dateKey(new Date(d)));
+    const t=data.tasks||[]; mTotal+=t.length; mDone+=t.filter(x=>x.done).length;
+  }
+  document.getElementById('monthStatsRow').innerHTML=`
+    <div class="month-stat"><div class="month-stat-num">${mDone}</div><div class="month-stat-lbl">完成</div></div>
+    <div class="month-stat"><div class="month-stat-num">${mTotal-mDone}</div><div class="month-stat-lbl">未完成</div></div>
+    <div class="month-stat"><div class="month-stat-num">${mTotal?Math.round(mDone/mTotal*100):0}%</div><div class="month-stat-lbl">完成率</div></div>
+  `;
+  // calendar
+  const cal=document.getElementById('calGrid');
+  cal.innerHTML='';
+  ['一','二','三','四','五','六','日'].forEach(w=>{ const e=document.createElement('div'); e.className='cal-weekday'; e.textContent=w; cal.appendChild(e); });
+  const startDow=first.getDay()===0?6:first.getDay()-1;
+  for(let i=0;i<startDow;i++){ const e=document.createElement('div'); e.className='cal-cell empty'; cal.appendChild(e); }
+  for(let day=1;day<=last.getDate();day++){
+    const ds=dateKey(new Date(yr,mo,day));
+    const data=getDayData(ds); const t=data.tasks||[];
+    const done=t.filter(x=>x.done).length, total=t.length;
+    let cls='cal-cell';
+    if(total>0) cls+=' has-task';
+    if(done>0&&done<total) cls+=' has-done';
+    if(total>0&&done===total) cls+=' all-done';
+    if(ds===today) cls+=' today-cell';
+    const cell=document.createElement('div'); cell.className=cls; cell.textContent=day;
+    cal.appendChild(cell);
+  }
+  // week breakdown
+  const wkList=document.getElementById('monthWeekList'); wkList.innerHTML='';
+  const weeks=[]; let cur=new Date(first);
+  while(cur<=last){
+    const wS=new Date(cur), wE=new Date(cur); wE.setDate(cur.getDate()+6);
+    if(wE>last) wE.setTime(last.getTime());
+    weeks.push({start:new Date(wS),end:new Date(wE)}); cur.setDate(cur.getDate()+7);
+  }
+  weeks.forEach((w,wi)=>{
+    let wT=0,wD=0,tasks=[];
+    for(let d=new Date(w.start);d<=w.end;d.setDate(d.getDate()+1)){
+      const data=getDayData(dateKey(new Date(d)));
+      (data.tasks||[]).forEach(t=>{ wT++; if(t.done)wD++; tasks.push(t); });
+    }
+    const pc=wT?Math.round(wD/wT*100):0;
+    const preview=tasks.slice(0,5).map(t=>`${t.done?'✓':'○'} ${t.text}`).join('　');
+    const item=document.createElement('div'); item.className='month-week-item';
+    item.innerHTML=`
+      <div class="mwi-header">
+        <div class="mwi-label">第${wi+1}周 · ${w.start.getMonth()+1}/${w.start.getDate()}–${w.end.getMonth()+1}/${w.end.getDate()}</div>
+        <div class="mwi-pills"><span class="mini-pill pill-done">✓${wD}</span><span class="mini-pill pill-todo">○${wT-wD}</span></div>
+      </div>
+      <div class="mwi-bar"><div class="mwi-bar-fill" style="width:${pc}%"></div></div>
+      ${tasks.length?`<div class="mwi-preview">${esc(preview)}${tasks.length>5?' …':''}  <span style="color:var(--blue-main);font-size:11px">${pc}%</span></div>`:'<div class="mwi-preview">本周无任务</div>'}
+    `;
+    wkList.appendChild(item);
+  });
+}
+
+// ── EXPORT ──
+function initExport(){
+  const list=document.getElementById('historyList'); list.innerHTML='';
+  const keys=[];
+  for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k&&k.startsWith('d_')) keys.push(k); }
+  // derive week starts
+  const weekStarts=new Set();
+  keys.forEach(k=>{
+    const ds=k.replace('d_','');
+    const d=new Date(ds); const dw=d.getDay();
+    const m=new Date(d); m.setDate(d.getDate()-(dw===0?6:dw-1)); weekStarts.add(dateKey(m));
+  });
+  const sorted=[...weekStarts].sort().reverse();
+  if(!sorted.length){ list.innerHTML='<div class="empty-msg">暂无历史记录</div>'; return; }
+  sorted.forEach(ws=>{
+    const start=new Date(ws), end=new Date(start); end.setDate(start.getDate()+6);
+    const item=document.createElement('div'); item.className='history-item';
+    item.innerHTML=`<div><div class="hi-label">${start.getMonth()+1}月${start.getDate()}日 — ${end.getMonth()+1}月${end.getDate()}日</div><div class="hi-sub">${start.getFullYear()}年</div></div><div class="hi-icon">↓ 导出</div>`;
+    item.onclick=()=>exportByStart(start);
+    list.appendChild(item);
+  });
+}
+
+function exportWeekExcel(){ exportByStart(getWeekStart(weekOffset)); }
+
+function exportByStart(startDate){
+  const dates=Array.from({length:7},(_,i)=>{ const d=new Date(startDate); d.setDate(startDate.getDate()+i); return d; });
+  const wb=XLSX.utils.book_new();
+  // Sheet 1: tasks
+  const rows=[['日期','星期','任务','状态']];
+  dates.forEach(d=>{
+    const ds=dateKey(d); const data=getDayData(ds); const tasks=data.tasks||[];
+    if(tasks.length){ tasks.forEach(t=>rows.push([`${d.getMonth()+1}/${d.getDate()}`,DAYS_CN[d.getDay()],t.text,t.done?'完成':'未完成'])); }
+    else rows.push([`${d.getMonth()+1}/${d.getDate()}`,DAYS_CN[d.getDay()],'（无任务）','']);
+  });
+  const ws1=XLSX.utils.aoa_to_sheet(rows);
+  ws1['!cols']=[{wch:8},{wch:6},{wch:30},{wch:8}];
+  XLSX.utils.book_append_sheet(wb,ws1,'任务记录');
+  // Sheet 2: habits
+  const hrows=[['习惯','目标次数',...dates.map(d=>DAYS_CN[d.getDay()]),'本周完成']];
+  HABITS.forEach(h=>{
+    const cells=dates.map(d=>getCheckedHabits(dateKey(d)).includes(h.id)?'✓':'');
+    const cnt=cells.filter(c=>c==='✓').length;
+    hrows.push([h.name,h.goal+'次/周',...cells,cnt]);
+  });
+  const ws2=XLSX.utils.aoa_to_sheet(hrows);
+  ws2['!cols']=[{wch:14},{wch:8},...dates.map(()=>({wch:6})),{wch:8}];
+  XLSX.utils.book_append_sheet(wb,ws2,'习惯打卡');
+  XLSX.writeFile(wb,`日程_${dateKey(startDate)}.xlsx`);
+  showToast('Excel 已导出');
+}
+
+
+function importExcel(input){
+  const file=input.files[0]; if(!file)return;
+  const resultEl=document.getElementById('importResult');
+  resultEl.style.display='block'; resultEl.style.color='var(--text-sub)';
+  resultEl.textContent='正在读取…';
+  const reader=new FileReader();
+  reader.onload=function(e){
+    try{
+      const wb=XLSX.read(e.target.result,{type:'array'});
+      let taskCount=0, habitCount=0, skipped=0;
+      const yr=new Date().getFullYear();
+
+      // Sheet1: 任务记录
+      const ws1=wb.Sheets['任务记录'];
+      if(ws1){
+        const rows=XLSX.utils.sheet_to_json(ws1,{header:1,defval:''});
+        for(let i=1;i<rows.length;i++){
+          const [dateStr,,taskText,status]=rows[i];
+          if(!dateStr||!taskText||taskText==='（无任务）') continue;
+          const m=String(dateStr).match(/(\d+)\/(\d+)/);
+          if(!m) continue;
+          const ds=yr+'-'+p2(parseInt(m[1]))+'-'+p2(parseInt(m[2]));
+          const done=String(status).trim()==='完成';
+          const data=getDayData(ds);
+          const exists=(data.tasks||[]).some(t=>t.text===String(taskText).trim());
+          if(!exists){
+            data.tasks=data.tasks||[];
+            data.tasks.push({id:Date.now().toString()+'_'+i,text:String(taskText).trim(),done});
+            saveDayData(ds,data); taskCount++;
+          } else { skipped++; }
+        }
+      }
+
+      // Sheet2: 习惯打卡
+      const ws2=wb.Sheets['习惯打卡'];
+      if(ws2){
+        const rows=XLSX.utils.sheet_to_json(ws2,{header:1,defval:''});
+        // 从任务sheet推断周起始日期
+        let weekStart=null;
+        if(ws1){
+          const trows=XLSX.utils.sheet_to_json(ws1,{header:1,defval:''});
+          for(let i=1;i<trows.length;i++){
+            const mm=String(trows[i][0]).match(/(\d+)\/(\d+)/);
+            if(mm){
+              const d=new Date(yr,parseInt(mm[1])-1,parseInt(mm[2]));
+              const dw=d.getDay();
+              weekStart=new Date(d); weekStart.setDate(d.getDate()-(dw===0?6:dw-1));
+              break;
+            }
+          }
+        }
+        if(!weekStart) weekStart=getWeekStart(weekOffset);
+        const weekDates=Array.from({length:7},(_,i)=>{ const d=new Date(weekStart); d.setDate(weekStart.getDate()+i); return d; });
+        for(let r=1;r<rows.length;r++){
+          const row=rows[r];
+          const habitName=String(row[0]).trim();
+          const habit=HABITS.find(h=>h.name===habitName||h.name.includes(habitName)||habitName.includes(h.name));
+          if(!habit) continue;
+          for(let c=2;c<=8&&c<row.length-1;c++){
+            if(String(row[c]).trim()==='✓'){
+              const ds=dateKey(weekDates[c-2]);
+              const data=getDayData(ds);
+              data.habits=data.habits||[];
+              if(!data.habits.includes(habit.id)){
+                data.habits.push(habit.id);
+                saveDayData(ds,data); habitCount++;
+              }
+            }
+          }
+        }
+      }
+
+      resultEl.style.color='var(--blue-dark)';
+      resultEl.textContent='导入完成：新增 '+taskCount+' 条任务、'+habitCount+' 条习惯打卡'+(skipped?'，跳过 '+skipped+' 条已存在':'');
+      refreshTab(currentTab);
+      input.value='';
+    } catch(err){
+      resultEl.style.color='#E24B4A';
+      resultEl.textContent='读取失败，请确认是本 App 导出的 Excel 文件。';
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function clearCurrentWeek(){
+  if(!confirm('确认清除本周所有数据（包含习惯打卡）？')) return;
+  getWeekDates(weekOffset).forEach(d=>localStorage.removeItem('d_'+dateKey(d)));
+  refreshTab(currentTab); showToast('已清除本周数据');
+}
+
+// ── NAV ──
+function changeWeek(dir){
+  weekOffset+=dir;
+  const s=getWeekStart(weekOffset);
+  document.getElementById('weekLabel').textContent=weekOffset===0?'本周':weekOffset===-1?'上周':`${s.getMonth()+1}/${s.getDate()}`;
+  refreshTab(currentTab);
+}
+function switchTab(tab){
+  document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.querySelector(`.tab[onclick="switchTab('${tab}')"]`).classList.add('active');
+  document.getElementById('view-'+tab).classList.add('active');
+  currentTab=tab; refreshTab(tab);
+}
+function refreshTab(tab){
+  if(tab==='today') initToday();
+  else if(tab==='week') initWeek();
+  else if(tab==='month') initMonth();
+  else if(tab==='export') initExport();
+}
+function showToast(msg){
+  const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2200);
+}
+initToday();
+</script>
+</body>
+</html>
